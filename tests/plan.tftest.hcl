@@ -6,6 +6,12 @@ mock_provider "aws" {
   mock_data "aws_partition" {
     defaults = { partition = "aws" }
   }
+  mock_data "aws_caller_identity" {
+    defaults = { account_id = "123456789012" }
+  }
+  mock_data "aws_region" {
+    defaults = { region = "eu-central-1" }
+  }
   mock_data "aws_availability_zones" {
     defaults = {
       names = ["eu-central-1a", "eu-central-1b"]
@@ -251,6 +257,37 @@ run "moving_to_graviton_replaces_the_server_with_an_arm64_ami" {
   }
 }
 
+run "the_public_subnet_reaches_the_internet" {
+  # The gateway and subnet IDs are only known after the mocked apply.
+  command = apply
+
+  assert {
+    condition     = anytrue([for r in aws_route_table.public.route : r.cidr_block == "0.0.0.0/0" && r.gateway_id == aws_internet_gateway.main.id])
+    error_message = "The public route table must send 0.0.0.0/0 to the internet gateway."
+  }
+  assert {
+    condition = (
+      aws_route_table_association.public.route_table_id == aws_route_table.public.id &&
+      aws_route_table_association.public.subnet_id == aws_subnet.public.id
+    )
+    error_message = "The public subnet must use the public route table."
+  }
+  assert {
+    condition     = aws_subnet.public.map_public_ip_on_launch
+    error_message = "The web server gets its public IP from the subnet, so the subnet must assign one."
+  }
+}
+
+run "a_changed_bootstrap_script_replaces_the_server" {
+  command = plan
+
+  # user_data only runs on the first boot, so an in-place update would never apply the change.
+  assert {
+    condition     = aws_instance.web.user_data_replace_on_change
+    error_message = "A changed bootstrap script must replace the instance."
+  }
+}
+
 run "the_default_security_group_allows_nothing" {
   # The rule sets are computed, so only known after an apply: the mocked one, no AWS involved.
   command = apply
@@ -345,7 +382,8 @@ run "a_public_subnet_inside_a_custom_vpc_is_accepted" {
 }
 
 run "the_flow_log_bucket_is_tls_only_and_writable_only_by_this_accounts_log_delivery" {
-  command = plan
+  # The statements name the bucket's ARN, which is only known after the mocked apply.
+  command = apply
 
   assert {
     condition     = aws_s3_bucket_policy.flow_logs.bucket == aws_s3_bucket.flow_logs.id
@@ -359,13 +397,38 @@ run "the_flow_log_bucket_is_tls_only_and_writable_only_by_this_accounts_log_deli
     error_message = "The flow log bucket policy must deny requests that don't use TLS, like the assets bucket's."
   }
   assert {
+    condition = alltrue([
+      for s in data.aws_iam_policy_document.flow_logs.statement :
+      anytrue([for c in s.condition : c.test == "StringEquals" && c.variable == "aws:SourceAccount" && c.values == tolist(["123456789012"])])
+      if s.effect == "Allow"
+    ])
+    error_message = "Log delivery may act only on behalf of this account (aws:SourceAccount), against the confused-deputy problem."
+  }
+  assert {
+    condition = alltrue([
+      for s in data.aws_iam_policy_document.flow_logs.statement :
+      anytrue([for c in s.condition : c.test == "ArnLike" && c.variable == "aws:SourceArn" && c.values == tolist(["arn:aws:logs:eu-central-1:123456789012:*"])])
+      if s.effect == "Allow"
+    ])
+    error_message = "Log delivery may act only for this account's log deliveries in this region (aws:SourceArn)."
+  }
+  assert {
     condition = anytrue([
       for s in data.aws_iam_policy_document.flow_logs.statement :
-      s.effect == "Allow" && contains(s.actions, "s3:PutObject")
-      && anytrue([for p in s.principals : contains(p.identifiers, "delivery.logs.amazonaws.com")])
-      && anytrue([for c in s.condition : c.variable == "aws:SourceAccount"])
+      s.effect == "Allow" && s.actions == toset(["s3:PutObject"]) &&
+      s.resources == toset(["${aws_s3_bucket.flow_logs.arn}/AWSLogs/123456789012/*"]) &&
+      one(s.principals).identifiers == toset(["delivery.logs.amazonaws.com"])
     ])
-    error_message = "Log delivery may write only on behalf of this account (aws:SourceAccount), against the confused-deputy problem."
+    error_message = "Log delivery must be able to write under AWSLogs/<account ID>/, where flow logs go."
+  }
+  assert {
+    condition = anytrue([
+      for s in data.aws_iam_policy_document.flow_logs.statement :
+      s.effect == "Allow" && s.actions == toset(["s3:GetBucketAcl"]) &&
+      s.resources == toset([aws_s3_bucket.flow_logs.arn]) &&
+      one(s.principals).identifiers == toset(["delivery.logs.amazonaws.com"])
+    ])
+    error_message = "Log delivery must be able to read the bucket's ACL, which it checks before it writes."
   }
 }
 
