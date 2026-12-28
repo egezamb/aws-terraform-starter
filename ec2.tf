@@ -8,6 +8,11 @@ locals {
   ami_architecture = contains(data.aws_ec2_instance_type.web.supported_architectures, "arm64") ? "arm64" : "x86_64"
 }
 
+# aws_instance.web is replaced when this value changes; see its lifecycle block.
+resource "terraform_data" "ami_architecture" {
+  input = local.ami_architecture
+}
+
 # The current Amazon Linux 2023 AMI, from the public SSM parameter AWS keeps up to date for it.
 # A name filter such as "al2023-ami-*-x86_64" also matches the minimal and ECS-optimized AMIs,
 # and most_recent can pick one of those instead of the standard image.
@@ -124,5 +129,14 @@ resource "aws_instance" "web" {
 
   tags = {
     Name = "${var.project_name}-web-server"
+  }
+
+  # AWS moves the SSM parameter to each new AL2023 release, and a new AMI replaces the instance, so
+  # any later apply could have thrown away the running server. The AMI is therefore only read when
+  # the instance is created. Moving to a type of the other architecture still replaces it: the old
+  # AMI would not boot there.
+  lifecycle {
+    ignore_changes       = [ami]
+    replace_triggered_by = [terraform_data.ami_architecture]
   }
 }
