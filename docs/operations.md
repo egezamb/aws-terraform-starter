@@ -9,6 +9,7 @@ Keep state, variable files and saved plans private. Commit the provider lock fil
 
 | Input | Default | When to change it |
 | --- | --- | --- |
+| `owner` | `null` | Tag every resource with your name or team; no `Owner` tag when unset. |
 | `allowed_http_cidrs` | `["0.0.0.0/0"]` | Limit the demo to your IPv4 network, or use `[]` to close HTTP. |
 | `allowed_ssh_cidr` | `null` | Open SSH only to your IPv4 CIDR. |
 | `ssh_key_name` | `null` | Select an existing key pair in the deployment region for SSH. |
