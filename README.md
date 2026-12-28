@@ -90,7 +90,8 @@ aws-terraform-starter/
 ├── terraform.tfvars.example      # Example variables file (copy to terraform.tfvars)
 ├── tests/
 │   ├── plan.tftest.hcl           # Plan-only tests with mocked providers (terraform test)
-│   └── test_bootstrap.py         # Runs the bootstrap script with fake dnf and systemctl
+│   ├── test_bootstrap.py         # Runs the bootstrap script with fake dnf and systemctl
+│   └── test_defaults.py          # Keeps your terraform.tfvars out of the Terraform tests
 ├── docs/operations.md            # Connecting, troubleshooting and safe teardown
 ├── Makefile                      # make check: the same checks CI runs
 ├── .tflint.hcl                   # tflint rules: Terraform recommended + AWS ruleset
@@ -152,7 +153,7 @@ Every push and pull request triggers a GitHub Actions workflow that:
 1. On Terraform 1.7.5 (the oldest version `providers.tf` allows) and 1.15.4, runs `terraform fmt -check -recursive` (fails if code isn't formatted)
 2. Runs `terraform init -backend=false`
 3. Runs `terraform validate`, then `terraform test`: plan-only tests with mocked providers (`tests/plan.tftest.hcl`) that pin the secure defaults (SSH closed unless asked for, a Session Manager profile, encrypted disk, IMDSv2, a private, versioned, TLS-only bucket). The result goes to the job summary.
-4. Runs the bootstrap script tests (`tests/test_bootstrap.py`) with fake `dnf` and `systemctl`.
+4. Runs the Python tests: the bootstrap script with fake `dnf` and `systemctl` (`tests/test_bootstrap.py`), and a check that the Terraform tests set every input, so your own `terraform.tfvars` cannot change their result (`tests/test_defaults.py`).
 5. Lints with `tflint`: Terraform's recommended rules and the AWS ruleset, pinned in `.tflint.hcl`.
 6. Scans the code with `trivy config` and fails on any new HIGH or CRITICAL finding. Findings accepted on purpose carry a `trivy:ignore` comment with the reason on the resource itself.
 

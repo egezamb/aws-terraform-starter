@@ -2,6 +2,25 @@
 #   terraform init -backend=false && terraform test
 # They pin the secure defaults, so a change that loosens one fails here before review.
 
+# terraform test also reads your terraform.tfvars, so without this block a filled-in one fails the
+# tests of the defaults. null means the default in variables.tf, not a copy of it, so the tests still
+# see a change there. tests/test_defaults.py checks that every input is listed.
+variables {
+  aws_region                   = null
+  project_name                 = null
+  environment                  = null
+  vpc_cidr                     = null
+  public_subnet_cidr           = null
+  instance_type                = null
+  allowed_ssh_cidr             = null
+  flow_log_retention_days      = null
+  ssh_key_name                 = null
+  root_volume_size_gib         = null
+  asset_version_retention_days = null
+  allow_bucket_force_destroy   = null
+  allowed_http_cidrs           = null
+}
+
 mock_provider "aws" {
   mock_data "aws_partition" {
     defaults = { partition = "aws" }
