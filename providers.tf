@@ -15,16 +15,23 @@ terraform {
   }
 }
 
+locals {
+  # No Owner tag unless owner is set: a made-up default would name the wrong person.
+  default_tags = merge(
+    {
+      Project     = var.project_name
+      Environment = var.environment
+      ManagedBy   = "Terraform"
+    },
+    var.owner == null ? {} : { Owner = var.owner }
+  )
+}
+
 provider "aws" {
   region = var.aws_region
 
   default_tags {
-    tags = {
-      Project     = var.project_name
-      Environment = var.environment
-      ManagedBy   = "Terraform"
-      Owner       = "ege-zambelli"
-    }
+    tags = local.default_tags
   }
 }
 

@@ -9,6 +9,7 @@ variables {
   aws_region                   = null
   project_name                 = null
   environment                  = null
+  owner                        = null
   vpc_cidr                     = null
   public_subnet_cidr           = null
   instance_type                = null
@@ -728,4 +729,30 @@ run "iam_uses_provider_partition" {
     condition     = aws_iam_role_policy_attachment.web_ssm.policy_arn == "arn:aws-cn:iam::aws:policy/AmazonSSMManagedInstanceCore"
     error_message = "iam_uses_provider_partition failed."
   }
+}
+
+run "no_owner_tag_unless_owner_is_set" {
+  command = plan
+
+  assert {
+    condition     = local.default_tags == { Project = "aws-terraform-starter", Environment = "dev", ManagedBy = "Terraform" }
+    error_message = "Without owner, the default tags must not name anyone."
+  }
+}
+
+run "owner_becomes_a_tag" {
+  command = plan
+  variables { owner = "platform-team" }
+  assert {
+    condition     = local.default_tags["Owner"] == "platform-team"
+    error_message = "owner must become the Owner tag."
+  }
+}
+
+run "an_owner_aws_cannot_store_in_a_tag_is_refused" {
+  command = plan
+  variables {
+    owner = "me & my team"
+  }
+  expect_failures = [var.owner]
 }

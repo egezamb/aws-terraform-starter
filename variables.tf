@@ -28,6 +28,17 @@ variable "environment" {
   }
 }
 
+variable "owner" {
+  description = "Value of the Owner tag on every resource, e.g. your name or team. Unset (the default) means no Owner tag."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.owner == null ? true : can(regex("^[\\p{L}\\p{N} _.:/=+@-]{1,256}$", var.owner)) && trimspace(var.owner) != ""
+    error_message = "owner must be null or 1-256 letters, digits, spaces or _ . : / = + - @, which is what AWS accepts in a tag value."
+  }
+}
+
 variable "vpc_cidr" {
   description = "CIDR block for the VPC, from /16 to /28"
   type        = string
