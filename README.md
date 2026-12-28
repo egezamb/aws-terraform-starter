@@ -218,7 +218,7 @@ Run `terraform destroy` when you are done testing.
 - Add a private subnet + NAT Gateway
 - Add an RDS instance in the private subnet
 - Use Terraform modules to refactor (`modules/vpc`, `modules/ec2`)
-- Add remote state via S3 + DynamoDB locking
+- Add remote state in S3 with `use_lockfile = true`. It needs Terraform 1.10 (generally available since 1.11, which also deprecated the DynamoDB table), so raise `required_version` with it: this repo allows 1.7
 - Add Application Load Balancer in front of the EC2 instance
 - Add CloudWatch logging and a basic dashboard
 
