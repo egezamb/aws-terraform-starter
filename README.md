@@ -176,7 +176,7 @@ See [`.github/workflows/terraform.yml`](./.github/workflows/terraform.yml).
 - **EC2 metadata service** is locked to **IMDSv2 only** to prevent SSRF attacks.
 - **EC2 root volume** is **encrypted** (gp3), and the security group allows **outbound HTTP and HTTPS only**.
 - **The VPC's default security group** has **no rules**, so anything launched into it by mistake gets no traffic.
-- **The AMI** is the standard Amazon Linux 2023 image, read from AWS's public SSM parameter for the instance type's architecture.
+- **The AMI** is the standard Amazon Linux 2023 image, read from AWS's public SSM parameter for the instance type's architecture. It is read when the instance is created: a newer AMI does not replace a running server on an unrelated apply. To patch the server with the current AMI, run `terraform apply -replace=aws_instance.web`. That creates a new instance, so its public IP changes and the data on its root volume is lost.
 
 ---
 

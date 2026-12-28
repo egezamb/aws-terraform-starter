@@ -178,6 +178,79 @@ run "a_graviton_instance_type_gets_the_arm64_ami" {
   }
 }
 
+# The next four runs share one state: the first creates the instance, the others plan against it.
+# The mock does not know that a new AMI replaces an instance, so they check the planned ami.
+run "the_server_is_created_with_the_current_ami" {
+  command = apply
+
+  assert {
+    condition     = aws_instance.web.ami == "ami-0123456789abcdef0"
+    error_message = "A new instance must run the AMI the parameter names."
+  }
+}
+
+run "a_newer_ami_does_not_replace_the_running_server" {
+  command = plan
+
+  override_data {
+    target = data.aws_ssm_parameter.al2023_ami
+    values = {
+      insecure_value = "ami-0fedcba9876543210"
+    }
+  }
+
+  assert {
+    condition     = aws_instance.web.ami == "ami-0123456789abcdef0"
+    error_message = "A new AMI release must not change the running instance: ami forces a replacement."
+  }
+}
+
+run "replacing_the_server_on_purpose_takes_the_newer_ami" {
+  command = plan
+
+  plan_options {
+    replace = [aws_instance.web]
+  }
+
+  override_data {
+    target = data.aws_ssm_parameter.al2023_ami
+    values = {
+      insecure_value = "ami-0fedcba9876543210"
+    }
+  }
+
+  assert {
+    condition     = aws_instance.web.ami == "ami-0fedcba9876543210"
+    error_message = "terraform apply -replace=aws_instance.web must pick up the current AMI."
+  }
+}
+
+run "moving_to_graviton_replaces_the_server_with_an_arm64_ami" {
+  command = plan
+
+  variables {
+    instance_type = "t4g.micro"
+  }
+
+  override_data {
+    target = data.aws_ec2_instance_type.web
+    values = {
+      supported_architectures = ["arm64"]
+    }
+  }
+  override_data {
+    target = data.aws_ssm_parameter.al2023_ami
+    values = {
+      insecure_value = "ami-0a64a64a64a64a64a"
+    }
+  }
+
+  assert {
+    condition     = aws_instance.web.ami == "ami-0a64a64a64a64a64a"
+    error_message = "An x86_64 AMI does not boot on an arm64 type, so the instance must be replaced with the arm64 AMI."
+  }
+}
+
 run "the_default_security_group_allows_nothing" {
   # The rule sets are computed, so only known after an apply: the mocked one, no AWS involved.
   command = apply
