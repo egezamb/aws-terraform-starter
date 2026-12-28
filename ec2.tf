@@ -131,6 +131,14 @@ resource "aws_instance" "web" {
     Name = "${var.project_name}-web-server"
   }
 
+  # The bootstrap runs once and stops at the first error, so its dnf calls need the internet route
+  # from the first boot. The route is inline in the route table, which the association refers to.
+  # The SSM agent needs the policy to register.
+  depends_on = [
+    aws_route_table_association.public,
+    aws_iam_role_policy_attachment.web_ssm,
+  ]
+
   # AWS moves the SSM parameter to each new AL2023 release, and a new AMI replaces the instance, so
   # any later apply could have thrown away the running server. The AMI is therefore only read when
   # the instance is created. Moving to a type of the other architecture still replaces it: the old
